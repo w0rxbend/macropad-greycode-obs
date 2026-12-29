@@ -25,6 +25,10 @@ zero-keyboard broadcast desk over OBS WebSocket v5:
   hot-reloads YAML atomically without interrupting an active stream, and never executes shell
   commands.
 
+<img src="docs/images/oled-overview.png" alt="Simulated 128x64 SH1106 OLED screens rendered directly by the RP2040 firmware: Live + Studio Mode, Knob Volume OSD, FN Audio Switcher, Hold-to-Confirm, OLED Menu, and Offline Standby" width="100%">
+
+*Pixel-exact 128 x 64 SH1106 previews rendered directly by the firmware's own Rust OLED engine (`just -f obs/justfile oled-previews`).*
+
 ## Hardware compatibility
 
 Built for the **Greycode Rev 1 PCB**, production-verified on **4 / 4 PCBWay-assembled boards**.
@@ -257,34 +261,23 @@ current clamp.
 
 The 128 x 64 SH1106 display keeps a 9 px global top bar (`y = 0..8`) visible across every operational
 view (`FPS` + drop %, `[ST]` Studio Mode / `[FN]` badges, and `LIVE` / `REC` / `L+R` / `IDLE` /
-`OFFL` pill):
+`OFFL` pill). All previews below are generated directly from the real RP2040 firmware renderer
+(`obs/firmware/src/oled/{font,render,menu}.rs`) via `just -f obs/justfile oled-previews`:
 
-```text
-+--------------------------------------------------------+--------+
-| 60f 0.0%                                    [ST]       | [LIVE] |  Top Bar (always visible)
-+---------------------------------------------------+----+--------+
-|█ 1.Камера                                        █|    |  Мік   |  Program scene (inverted) + alias
-|  2.Екран+Кам                                      |    | +----+ |
-|+-------------------------------------------------+|    | |████| |  Vertical perceptual volume bar
-||▸3.Код / IDE                                     ||    | |█==█| |  with live peak-meter tick
-|+-------------------------------------------------+|    | |████| |
-|  4.Слайди                                         |    | |████| |
-|  5.Перерва                                        |    | +----+ |
-|  6.Фінал                                        ▼ |    |  [🔊]  |  Mute badge / audio status
-+---------------------------------------------------+----+--------+
-```
+| Live + Studio Mode | Knob Volume OSD (2 s) |
+|---|---|
+| ![Live + Studio Mode](docs/images/oled-live-normal.png) | ![Knob Volume OSD](docs/images/oled-volume-osd.png) |
+| Program scene (`1.Camera`) inverted, Studio Preview (`3.Code / IDE`) framed with `▸`, vertical perceptual volume bar with live peak tick, and speaker/mute icon. | Turning or muting the knob pops a 2-second bottom OSD banner (`Mic/Aux -4.5dB` or inverted `MUTE`) without obscuring the top tally bar. |
 
-- **Normal view:** 6-row auto-scrolling scene list (keys 1–9 with `▲`/`▼` indicators) on the left;
-  short audio alias, vertical perceptual volume gauge with live peak tick, and mute indicator on the
-  right. Turning or muting the knob overlays a 2-second OSD banner at the bottom.
-- **Audio Input Switcher (`FN + Knob`):** Full-width list of OBS audio inputs with inline level bars
-  and mute icons.
-- **Hold-to-Confirm modal:** Centered progress dialog with 30 Hz firmware-interpolated progress bar
-  and countdown (`0.5s - RELEASE TO CANCEL`).
-- **Structured Menu (`FN + Key 8`):** Navigable with the rotary encoder and push button; Key 8 exits
-  back to live view.
-- **Transient toasts:** Non-blocking 13 px bottom banners for events such as `REPLAY SAVED` or
-  `! YAML ERR: L42`.
+| FN Audio Switcher (`FN + Knob`) | Hold-to-Confirm Safety Gate (`FN + Key 7`) |
+|---|---|
+| ![FN Audio Switcher](docs/images/oled-audio-switcher.png) | ![Hold-to-Confirm](docs/images/oled-hold-confirm.png) |
+| Cycles discovered/whitelisted OBS audio inputs with horizontal level bar, live peak tick, dB readout, and mute toggle on push. | 30 Hz firmware-interpolated progress bar (`1200 ms` Stream, `800 ms` Record, `1500 ms` Bootloader); releasing early aborts with zero OBS RPCs. |
+
+| Structured OLED Menu (`FN + Key 8`) | Offline / Standby |
+|---|---|
+| ![OLED Menu](docs/images/oled-menu.png) | ![Offline / Standby](docs/images/oled-offline.png) |
+| Encoder-driven menu for Audio Inputs, Stream, Recording, Studio Mode, LED Brightness, and Bootloader (`Key 8` exits). | Clear `NO LINK` / `OFFL` status when disconnected (never leaves stale `LIVE` tallies); `FN + Key 8` still opens the local Maintenance Menu. |
 
 ## Development & upstream sync
 
@@ -299,6 +292,7 @@ upstream files (`board.toml`, `pcb/`, `cad/`, `firmware/`, `host/`, root `README
 | `just -f obs/justfile flash` | Build and copy UF2 to the mounted `RPI-RP2` drive |
 | `just -f obs/justfile daemon-run [args]` | Run `greycode-obsd` from source (e.g. `daemon-run inspect` or `daemon-run check`) |
 | `just -f obs/justfile daemon-install` | Build release `greycode-obsd` and install binary + systemd user unit |
+| `just -f obs/justfile oled-previews` | Render pixel-exact 128 x 64 SH1106 PNG previews into `obs/docs/images/` using the real firmware renderer |
 | `just -f obs/justfile check-pins` | Verify firmware and protocol pin/count constants against `../board.toml` |
 | `just -f obs/justfile check-isolation` | Fail if any tracked or untracked change exists outside `./obs/` |
 | `just -f obs/justfile sync-upstream` | Fetch and merge `upstream/main`, then run `check-pins` and `check-isolation` |

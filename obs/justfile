@@ -89,6 +89,10 @@ daemon-install:
     @echo "  2. Create config: mkdir -p ~/.config/greycode-obs && cp obs/config.example.yaml ~/.config/greycode-obs/config.yaml"
     @echo "  3. Enable service: systemctl --user daemon-reload && systemctl --user enable --now greycode-obsd.service"
 
+# Render pixel-exact 128x64 SH1106 OLED preview PNGs directly from firmware renderer
+oled-previews:
+    python3 tools/render_oled_previews.py
+
 # Verify obs/firmware/src/board.rs & obs/protocol constants match ../board.toml
 check-pins:
     python3 tools/check_obs_pins.py

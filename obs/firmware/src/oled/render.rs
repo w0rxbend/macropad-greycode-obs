@@ -2,11 +2,11 @@
 
 use core::fmt::{self, Write};
 
+use core::sync::atomic::Ordering;
 use greycode_obs_protocol::{
     AudioFlags, ConfirmStyle, ObsState, SceneSlotFlags, ToastLevel, TopBarFlags, KEY_COUNT,
     VOLUME_NEG_INF_DB_X10,
 };
-use portable_atomic::Ordering;
 
 use crate::board::{OLED_HEIGHT, OLED_PAGES, OLED_WIDTH};
 use crate::oled::font::{glyph_4x6, glyph_5x8, icon_5x8, Icon};
@@ -35,6 +35,12 @@ impl<const N: usize> StackStr<N> {
     #[inline]
     pub const fn is_empty(&self) -> bool {
         self.len == 0
+    }
+}
+
+impl<const N: usize> Default for StackStr<N> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -230,6 +236,12 @@ impl Framebuffer {
         let w = self.measure_str_4x6(s);
         let x = x0 + ((width - w).max(0)) / 2;
         self.draw_str_4x6(x, y, s, x0 + width, on);
+    }
+}
+
+impl Default for Framebuffer {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -640,7 +652,7 @@ fn draw_confirm_modal(
     let mut cd = StackStr::<28>::new();
     let _ = write!(
         cd,
-        "{}.{}S - RELEASE TO CANCEL",
+        "{}.{}S RELEASE: CANCEL",
         rem_tenths / 10,
         rem_tenths % 10
     );

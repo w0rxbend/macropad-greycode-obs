@@ -63,7 +63,7 @@ pub fn draw_online_menu(fb: &mut Framebuffer, state: &AppState) {
         let chevron_pad = if row == 0 && scroll > 0
             || row + 1 == MENU_VISIBLE_ROWS && scroll + MENU_VISIBLE_ROWS < total
         {
-            8
+            10
         } else {
             2
         };
