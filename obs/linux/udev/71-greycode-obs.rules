@@ -1,0 +1,6 @@
+# greycode-obs RP2040 broadcast controller (Vendor Raw HID only, 1209:0002).
+# Coexists cleanly with upstream 70-greycode.rules (1209:0001).
+# Install:
+#   sudo cp obs/linux/udev/71-greycode-obs.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0002", MODE="0660", TAG+="uaccess"

@@ -1,0 +1,125 @@
+# greycode-obs build, test, flash, and upstream-sync recipes.
+# Invoke from repo root as: `just -f obs/justfile <recipe>`
+# Or from inside `obs/` as: `just <recipe>`
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+fw_target := "thumbv6m-none-eabi"
+fw_elf := "firmware/target/thumbv6m-none-eabi/release/greycode-obs-fw"
+fw_uf2 := "firmware/dist/greycode-obs.uf2"
+
+# Default: run all host checks, pin check, and isolation check
+default: test
+
+# Full verification suite (host protocol + daemon + rustfmt + firmware clippy + pin & isolation gates)
+test: test-protocol test-daemon check-fmt check-pins check-isolation
+    @if [ -f firmware/Cargo.toml ]; then \
+        cargo clippy --manifest-path firmware/Cargo.toml --target {{fw_target}} -- -D warnings; \
+    fi
+
+# Check rustfmt formatting across host workspace and firmware crate
+check-fmt:
+    cargo fmt --manifest-path Cargo.toml --all -- --check
+    @if [ -f firmware/Cargo.toml ]; then \
+        cargo fmt --manifest-path firmware/Cargo.toml --all -- --check; \
+    fi
+
+# Test and lint shared #![no_std] protocol crate (host + thumbv6m no_std check)
+test-protocol:
+    cargo test --manifest-path Cargo.toml -p greycode-obs-protocol
+    cargo clippy --manifest-path Cargo.toml -p greycode-obs-protocol --all-targets -- -D warnings
+    cargo check --manifest-path protocol/Cargo.toml --target {{fw_target}} --no-default-features
+
+# Test and lint host daemon crate
+test-daemon:
+    cargo test --manifest-path Cargo.toml -p greycode-obsd
+    cargo clippy --manifest-path Cargo.toml -p greycode-obsd --all-targets -- -D warnings
+
+# Build RP2040 release firmware and convert ELF -> UF2
+firmware:
+    @if [ ! -f firmware/Cargo.toml ]; then \
+        echo "ERROR: obs/firmware/Cargo.toml does not exist yet." >&2; \
+        exit 1; \
+    fi
+    cargo build --manifest-path firmware/Cargo.toml --release --target {{fw_target}}
+    mkdir -p firmware/dist
+    @if command -v elf2uf2-rs >/dev/null 2>&1; then \
+        elf2uf2-rs "{{fw_elf}}" "{{fw_uf2}}"; \
+        ls -lh "{{fw_uf2}}"; \
+    else \
+        echo "ERROR: elf2uf2-rs not found in PATH. Install with: cargo install elf2uf2-rs" >&2; \
+        exit 1; \
+    fi
+
+# Copy built UF2 image to mounted RPI-RP2 bootloader volume
+flash: firmware
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mount_dir="${UF2_MOUNT:-}"
+    if [ -z "$mount_dir" ]; then
+        for candidate in "/run/media/${USER}/RPI-RP2" "/media/${USER}/RPI-RP2" "/mnt/RPI-RP2" "/Volumes/RPI-RP2"; do
+            if [ -d "$candidate" ]; then
+                mount_dir="$candidate"
+                break
+            fi
+        done
+    fi
+    if [ -z "$mount_dir" ] || [ ! -d "$mount_dir" ]; then
+        echo "ERROR: RPI-RP2 mount not found. Hold Key 1 while plugging in (or press BOOTSEL) or set UF2_MOUNT." >&2
+        exit 1
+    fi
+    cp "{{fw_uf2}}" "${mount_dir}/greycode-obs.uf2"
+    sync
+    echo "Flashed {{fw_uf2}} -> ${mount_dir}/greycode-obs.uf2"
+
+# Run the host daemon (pass optional subcommand/args, e.g. `just -f obs/justfile daemon-run inspect`)
+daemon-run *args:
+    cargo run --manifest-path Cargo.toml -p greycode-obsd -- {{args}}
+
+# Build release daemon and install binary + systemd user service
+daemon-install:
+    cargo build --manifest-path Cargo.toml --release -p greycode-obsd
+    install -Dm755 target/release/greycode-obsd "${HOME}/.local/bin/greycode-obsd"
+    install -Dm644 linux/systemd/greycode-obsd.service "${HOME}/.config/systemd/user/greycode-obsd.service"
+    @echo "Installed ~/.local/bin/greycode-obsd and ~/.config/systemd/user/greycode-obsd.service"
+    @echo "Next steps:"
+    @echo "  1. Install udev rule (one-time, requires sudo):"
+    @echo "     sudo cp obs/linux/udev/71-greycode-obs.rules /etc/udev/rules.d/"
+    @echo "     sudo udevadm control --reload-rules && sudo udevadm trigger"
+    @echo "  2. Create config: mkdir -p ~/.config/greycode-obs && cp obs/config.example.yaml ~/.config/greycode-obs/config.yaml"
+    @echo "  3. Enable service: systemctl --user daemon-reload && systemctl --user enable --now greycode-obsd.service"
+
+# Verify obs/firmware/src/board.rs & obs/protocol constants match ../board.toml
+check-pins:
+    python3 tools/check_obs_pins.py
+
+# Verify zero diffs or untracked files outside obs/
+check-isolation:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo_root="$(git rev-parse --show-toplevel)"
+    dirty_outside="$(git -C "$repo_root" status --porcelain -- ':!obs/')"
+    if [ -n "$dirty_outside" ]; then
+        echo "ERROR: Working tree has changes outside obs/:" >&2
+        echo "$dirty_outside" >&2
+        exit 1
+    fi
+    if git -C "$repo_root" rev-parse --verify --quiet upstream/main >/dev/null; then
+        committed_outside="$(git -C "$repo_root" diff --name-only upstream/main...HEAD -- ':!obs/')"
+        if [ -n "$committed_outside" ]; then
+            echo "ERROR: Branch has commits modifying files outside obs/ relative to upstream/main:" >&2
+            echo "$committed_outside" >&2
+            exit 1
+        fi
+    fi
+    echo "check-isolation: OK (0 diffs outside obs/)"
+
+# Merge upstream/main into current branch and run isolation + pin checks
+sync-upstream:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo_root="$(git rev-parse --show-toplevel)"
+    git -C "$repo_root" fetch upstream
+    git -C "$repo_root" merge --no-edit upstream/main
+    just check-pins
+    just check-isolation

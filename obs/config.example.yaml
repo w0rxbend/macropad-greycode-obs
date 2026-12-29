@@ -1,0 +1,173 @@
+# ==============================================================================
+# greycode-obs configuration (obs/config.example.yaml)
+#
+# Config path precedence:
+#   1. --config <path>
+#   2. $GREYCODE_OBS_CONFIG
+#   3. ~/.config/greycode-obs/config.yaml
+#
+# CLI subcommands (single cross-platform binary `greycode-obsd`):
+#   greycode-obsd run      # (default) Start the daemon & bridge OBS <-> pad
+#   greycode-obsd inspect  # Connect to OBS WS v5 and print collections, scenes,
+#                          # and audio inputs for copy-paste into this YAML
+#   greycode-obsd check    # Validate YAML syntax, schema, and action bindings offline
+#
+# Hot-reload: parent directory watched via `notify` (handles atomic editor saves).
+# Invalid YAML or missing ${VAR} is rejected atomically: last known good config
+# stays live and the OLED shows a non-blocking error toast.
+# Secrets are wrapped in SecretString and redacted from all logs and toasts.
+# Strictly OBS-only: zero shell command execution is supported.
+# ==============================================================================
+
+schema_version: 1
+
+obs:
+  url: "ws://127.0.0.1:4455"
+  password: "${OBS_WS_PASSWORD:-}"     # ${VAR} required; ${VAR:-default} optional
+  reconnect_initial_ms: 500
+  reconnect_max_ms: 15000
+  stats_poll_ms: 1000
+  dropped_frames_warn_pct: 1.5         # Highlights top-bar drop percentage
+  dropped_frames_alert_delta: 2        # Triggers front-edge red flash if >=2 drops / 3s
+
+hardware:
+  usb_vid: 0x1209
+  usb_pid: 0x0002
+  serial: null                         # Optional 16-hex serial filter for multi-pad setups
+  pulses_per_detent: 2                 # Alps EC11E18244AU default (1..=8)
+  encoder_invert: false
+  oled_contrast: 207                   # 0..=255
+  oled_flip_180: false
+  # OLED burn-in protection (Q5): applies ONLY while OBS state is IDLE.
+  # Never dims or sleeps while LIVE or REC. Wakes instantly on any key/knob input
+  # or OBS state change. Set to 0 to disable.
+  oled_idle_dim_secs: 300              # Auto-dim after 5 minutes of IDLE (0 disables)
+  oled_idle_sleep_secs: 900            # Panel sleep after 15 minutes of IDLE (0 disables)
+
+studio_mode:
+  behavior: "preview_then_cut"         # preview_then_cut | direct_program
+  cut_transition: null                 # null = use active OBS transition
+  auto_assign_scenes: true             # Fill unbound keys 1..8 with OBS scenes top-to-bottom
+
+fn:
+  key: 9                               # Physical key 1..=9 (default 9 = bottom-right)
+  # Q1: Dual-role 9/FN behavior:
+  #   tap_hold  -> Tap fires tap_action; holding >= hold_threshold_ms or pressing
+  #                any other key/knob instantly promotes to FN chord; double-tap
+  #                locks FN on (single tap unlocks).
+  #   hold_only -> Pure momentary FN key (instant activation, no tap_action).
+  mode: "tap_hold"                     # tap_hold | hold_only
+  hold_threshold_ms: 220               # Hold threshold for tap_hold mode
+  double_tap_lock_ms: 350              # Double-tap window to engage FN-lock (0 disables)
+  tap_action:
+    type: "none"                       # Any OBS action below (e.g. studio_cut, save_replay_buffer)
+
+# Full OBS WebSocket v5 action set (Q4 — strictly OBS-only, zero shell execution):
+#   - { type: "none" }
+#   - { type: "scene", scene: "<OBS Scene>", label: "<Short OLED>", color: "#RRGGBB" }
+#   - { type: "scene_slot", index: 1..8 }
+#   - { type: "toggle_stream", confirm_hold_ms: 1200 }
+#   - { type: "toggle_record", confirm_hold_ms: 800 }
+#   - { type: "pause_record" }
+#   - { type: "save_replay_buffer" }
+#   - { type: "toggle_replay_buffer" }
+#   - { type: "toggle_mute", input: "<Optional OBS Input; defaults to active>" }
+#   - { type: "toggle_source", scene: "<OBS Scene>", source: "<Source>", label: "<Short>" }
+#   - { type: "toggle_studio_mode" }
+#   - { type: "studio_cut" }
+#   - { type: "toggle_virtual_cam" }
+#   - { type: "open_menu" }
+controls:
+  keys:
+    1:
+      tap: { type: "scene", scene: "Камера", label: "Камера", color: "#00E5FF" }
+      fn:  { type: "toggle_source", scene: "Камера", source: "Lower Third", label: "Титри" }
+    2:
+      tap: { type: "scene", scene: "Екран + Кам", label: "Екран+Кам" }
+      fn:  { type: "toggle_source", scene: "Екран + Кам", source: "Camera PIP", label: "PIP" }
+    3:
+      tap: { type: "scene", scene: "Код / IDE", label: "Код / IDE" }
+      fn:  { type: "toggle_studio_mode" }
+    4:
+      tap: { type: "scene", scene: "Слайди", label: "Слайди" }
+      fn:  { type: "studio_cut" }
+    5:
+      tap: { type: "scene", scene: "Перерва (BRB)", label: "Перерва", color: "#A855F7" }
+      fn:  { type: "pause_record" }
+    6:
+      tap: { type: "scene", scene: "Фінал", label: "Фінал" }
+      fn:  { type: "save_replay_buffer" }
+    7:
+      tap: { type: "scene_slot", index: 7 }
+      fn:  { type: "toggle_stream", confirm_hold_ms: 1200 }
+    8:
+      tap: { type: "toggle_record", confirm_hold_ms: 800 }
+      fn:  { type: "open_menu" }
+    9:
+      tap: { type: "none" }
+
+  knob:
+    step_db: 2.0                       # Perceptual dB step per detent (4.0 dB on fast spin)
+    min_db: -60.0                      # <= min_db snaps to -inf
+    max_db: 0.0
+    push_tap:  { type: "toggle_mute" }
+    push_hold: { hold_ms: 600, action: { type: "next_audio_input" } }
+    fn_turn: "cycle_audio_input"
+    fn_push: "toggle_mute"
+
+# Q3: Optional per-OBS-Scene-Collection key overrides.
+# Daemon subscribes to CurrentSceneCollectionChanged and merges matching overrides
+# over top-level `controls.keys` (with automatic fallback to `controls.keys` and
+# `studio_mode.auto_assign_scenes` for any key not overridden).
+collections:
+  "Coding Stream":
+    keys:
+      1:
+        tap: { type: "scene", scene: "IDE Full", label: "IDE", color: "#00E5FF" }
+        fn:  { type: "toggle_virtual_cam" }
+      6:
+        tap: { type: "scene", scene: "Terminal", label: "Term" }
+        fn:  { type: "toggle_replay_buffer" }
+  "Podcast":
+    keys:
+      1:
+        tap: { type: "scene", scene: "Host Cam", label: "Host" }
+        fn:  { type: "toggle_mute", input: "Mic/Aux" }
+      2:
+        tap: { type: "scene", scene: "Guest Split", label: "Guest" }
+        fn:  { type: "toggle_mute", input: "Guest Audio" }
+
+audio:
+  mode: "auto_discover"                # auto_discover | whitelist
+  inputs:
+    - { name: "Mic/Aux", alias: "Мік" }          # Short 3-4 char alias shown above volume bar (Q2)
+    - { name: "Desktop Audio", alias: "Desk" }
+    - { name: "Music", alias: "Муз" }
+  exclude_names:
+    - "Alert Box Hidden"
+  default_input: "Mic/Aux"
+  # Q2: Live OBS peak meter tick inside the vertical volume bar & volume OSD banner
+  peak_meter: true                     # Subscribe to OBS InputVolumeMeters (throttled ~15 Hz)
+  peak_meter_hz: 15                    # Throttle rate for peak meter updates (1..=30)
+  osd_ms: 2000                         # 2 s OSD banner on knob turn / mute
+  switcher_osd_ms: 1400                # FN + Knob audio switcher overlay timeout
+
+leds:
+  max_brightness: 160                  # Hard-clamped <= 160 in protocol, daemon & firmware (500 mA safety)
+  brightness: 112                      # Adjustable live in OLED Menu (0..=max_brightness)
+  edge:
+    live:               { color: "#FF1818", pattern: "breathe", speed_ms: 2400 }
+    recording:          { color: "#FF9500", pattern: "solid",   speed_ms: 0 }
+    live_and_recording: { colors: ["#FF1818", "#FF9500"], pattern: "split", speed_ms: 0 }
+    idle:               { color: "#006680", pattern: "solid",   speed_ms: 0 }
+    dropped_frames:     { color: "#FF0000", pattern: "flash",   speed_ms: 300 }
+    offline:            { color: "#1848FF", pattern: "pulse",   speed_ms: 3200 }
+  keys:
+    active_scene:    "#00E5FF"
+    preview_scene:   "#FF9E00"
+    mapped_inactive: "#182834"
+    action_inactive: "#1E1A30"
+    action_active:   "#22C55E"
+    fn_held:         "#FFD000"
+    confirm_fill:    "#FF3B30"
+    unmapped:        "#000000"

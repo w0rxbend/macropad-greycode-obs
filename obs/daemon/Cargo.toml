@@ -1,0 +1,26 @@
+[package]
+name = "greycode-obsd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cross-platform host daemon for the greycode-obs OBS Studio broadcast controller"
+
+[dependencies]
+greycode-obs-protocol = { path = "../protocol", features = ["std"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+dirs = "6"
+futures-util = "0.3"
+hidapi = "2"
+notify = "9"
+obws = { version = "0.15", features = ["events"] }
+serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"

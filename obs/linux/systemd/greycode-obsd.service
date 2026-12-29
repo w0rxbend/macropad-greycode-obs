@@ -1,0 +1,17 @@
+[Unit]
+Description=greycode-obs OBS Studio broadcast controller daemon
+Documentation=https://github.com/w0rxbend/macropad-greycode-obs
+After=graphical-session.target network.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+EnvironmentFile=-%E/greycode-obs/env
+ExecStart=%h/.local/bin/greycode-obsd run
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

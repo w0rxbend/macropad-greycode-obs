@@ -1,0 +1,10 @@
+[package]
+name = "greycode-obs-protocol"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Shared no_std 64-byte Vendor Raw HID wire protocol for greycode-obs"
+
+[features]
+default = ["std"]
+std = []

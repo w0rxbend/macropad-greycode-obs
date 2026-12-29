@@ -1,0 +1,36 @@
+[package]
+name = "greycode-obs-fw"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "RP2040 Embassy firmware for greycode-obs dedicated OBS broadcast controller"
+
+[dependencies]
+greycode-obs-protocol = { path = "../protocol", default-features = false }
+
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-futures = "0.1"
+embassy-rp = { version = "0.10", features = ["rp2040", "time-driver", "critical-section-impl", "boot2-none", "rom-func-cache"] }
+embassy-sync = "0.9"
+embassy-time = "0.5"
+embassy-usb = "0.6"
+
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+embedded-hal-async = "1.0"
+fixed = "1.28"
+panic-halt = "1.0"
+pio = "0.3"
+portable-atomic = { version = "1.10", features = ["critical-section"] }
+rp2040-boot2 = "0.3"
+static_cell = "2.1"
+
+[profile.dev]
+opt-level = 1
+debug = 2
+
+[profile.release]
+codegen-units = 1
+debug = 2
+lto = "fat"
+opt-level = "s"
